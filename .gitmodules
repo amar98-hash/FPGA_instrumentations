@@ -1,3 +1,0 @@
-[submodule "integrations/RedPitaya-FPGA"]
-	path = integrations/RedPitaya-FPGA
-	url = https://github.com/RedPitaya/RedPitaya-FPGA.git
