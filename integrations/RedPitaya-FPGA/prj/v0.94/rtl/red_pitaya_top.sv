@@ -439,6 +439,25 @@ always @(posedge adc_clk) begin
   adc_dat[0] <= digital_loop[0] ? dac_a : {adc_dat_raw[0][ADW-1], ~adc_dat_raw[0][ADW-2:0]};
   adc_dat[1] <= digital_loop[0] ? dac_b : {adc_dat_raw[1][ADW-1], ~adc_dat_raw[1][ADW-2:0]};
 end
+
+//now use the adc_boxcar top.
+logic signed [31:0] acquisition_data;
+logic               acquisition_data_valid;
+logic               acquisition_trigger;
+logic               acquisition_armed;
+logic               acquisition_window;
+logic               acquisition_busy;
+logic               acquisition_window_start;
+logic               acquisition_window_done;
+
+logic signed [13:0] trigger_level;
+logic        [13:0] trigger_hysteresis;
+logic               trigger_edge;
+logic               acquisition_enable;
+logic        [31:0] trigger_delay;
+logic        [31:0] acquisition_window_length;
+
+
 //always @(posedge adc_clk) begin
   //adc_dat[0] <= digital_loop[0] ? dac_a : adc_dat_raw[0];
   //adc_dat[1] <= digital_loop[0] ? dac_b : adc_dat_raw[1];
@@ -812,7 +831,61 @@ red_pitaya_daisy  #(
  );
 
 `endif
-  sys_bus_stub sys_bus_stub_7 (sys[7]);
+  adc_acquisition_top #(
+    .DATA_WIDTH  (14),
+    .ACC_WIDTH   (32),
+    .COUNT_WIDTH (32)
+    ) i_adc_acquisition_top (
+    .clk_i            (adc_clk),
+    .rst_n_i          (adc_rstn),
+    .sample_valid_i   (1'b1),
+
+    .trigger_sample_i (adc_dat[0]),
+    .accum_sample_i   (adc_dat[1]),
+
+    .trigger_level_i  (trigger_level),
+    .hysteresis_i     (14'd0),
+    .edge_sel_i       (1'b0),
+    .enable_i         (acquisition_enable),
+
+    .delay_count_i    (trigger_delay),
+    .window_count_i   (acquisition_window_length),
+
+    .trigger_o        (acquisition_trigger),
+    .armed_o          (acquisition_armed),
+    .window_o         (acquisition_window),
+    .busy_o           (acquisition_busy),
+    .window_start_o   (acquisition_window_start),
+    .window_done_o    (acquisition_window_done),
+
+    .data_o           (acquisition_data),
+    .data_valid_o     (acquisition_data_valid)
+    );
+  acquisition_sys_bus i_acquisition_sys_bus (
+    .clk_i           (adc_clk),
+    .rstn_i          (adc_rstn),
+
+    .sys_addr        (sys[7].addr),
+    .sys_wdata       (sys[7].wdata),
+    .sys_wen         (sys[7].wen),
+    .sys_ren         (sys[7].ren),
+    .sys_rdata       (sys[7].rdata),
+    .sys_err         (sys[7].err),
+    .sys_ack         (sys[7].ack),
+
+    .enable_o        (acquisition_enable),
+    .trigger_level_o (trigger_level),
+    .delay_count_o   (trigger_delay),
+    .window_count_o  (acquisition_window_length),
+
+    .data_i          (acquisition_data),
+    .data_valid_i    (acquisition_data_valid),
+
+    .trigger_i       (acquisition_trigger),
+    .armed_i         (acquisition_armed),
+    .window_i        (acquisition_window),
+    .busy_i          (acquisition_busy)
+);
 
 `else
 IOBUF i_iobuf (.O(trig_ext), .IO(exp_p_io[0]), .I(1'b0), .T(1'b1) );

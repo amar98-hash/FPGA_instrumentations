@@ -1,0 +1,15 @@
+# Ignore root-level .jou and .log files
+/*.jou
+/*.log
+
+# Ignore everything under integrations/, but keep the specific RedPitaya top-level file
+/integrations/*
+!/integrations/RedPitaya-FPGA/
+/integrations/RedPitaya-FPGA/*
+!/integrations/RedPitaya-FPGA/prj/
+/integrations/RedPitaya-FPGA/prj/*
+!/integrations/RedPitaya-FPGA/prj/v0.94/
+/integrations/RedPitaya-FPGA/prj/v0.94/*
+!/integrations/RedPitaya-FPGA/prj/v0.94/rtl/
+/integrations/RedPitaya-FPGA/prj/v0.94/rtl/*
+!/integrations/RedPitaya-FPGA/prj/v0.94/rtl/red_pitaya_top.sv
