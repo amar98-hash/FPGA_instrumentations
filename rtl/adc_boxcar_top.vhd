@@ -21,13 +21,18 @@ entity adc_acquisition_top is
         delay_count_i    : in  unsigned(COUNT_WIDTH - 1 downto 0);
         window_count_i   : in  unsigned(COUNT_WIDTH - 1 downto 0);
         trigger_o        : out std_logic;
+        trigger_latched  : out std_logic;
         armed_o          : out std_logic;
         window_o         : out std_logic;
         busy_o           : out std_logic;
         window_start_o   : out std_logic;
         window_done_o    : out std_logic;
         data_o           : out signed(ACC_WIDTH - 1 downto 0);
-        data_valid_o     : out std_logic
+        data_valid_o     : out std_logic;
+        trigger_count_reg: out unsigned(ACC_WIDTH - 1 downto 0)
+
+   
+
     );
 end entity adc_acquisition_top;
 
@@ -57,6 +62,7 @@ begin
             edge_sel_i      => edge_sel_i,
             enable_i        => enable_i,
             trigger_o       => trigger_s,
+            trigger_latched => trigger_latched,
             armed_o         => armed_s
         );
 
@@ -87,9 +93,33 @@ begin
             rst_n_i     => rst_n_i,
             window_i    => window_s,
             sample_i    => accum_sample_i,
-            data_o      => data_o,
-            sum_valid_o => data_valid_s
+            data_o      => open,
+            sum_valid_o => open
         );
+       
+         u_boxcar_detector : entity work. boxcar_detector
+        generic map (
+            DATA_WIDTH => DATA_WIDTH,
+            OUT_WIDTH  => 32
+        )
+        port map (
+            clk_i       => clk_i,
+            rst_n_i     => rst_n_i,
+            window_i    => window_s,
+            sample_i    => accum_sample_i,
+            trigger_i   => trigger_s,
+            enable_i   =>  enable_i,
+            max_o      => data_o,
+            min_o      => open,
+            abs_peak_o => open,
+            peak_valid_o=>data_valid_s,
+            trigger_count_reg =>trigger_count_reg,
+            peak_count_reg => open
+            
+            
+        );
+
+
 
     trigger_o      <= trigger_s;
     armed_o        <= armed_s;

@@ -16,6 +16,7 @@ entity adc_trigger is
         edge_sel_i      : in  std_logic;
         enable_i        : in  std_logic;
         trigger_o       : out std_logic;
+        trigger_latched : out std_logic;
         armed_o         : out std_logic
     );
 end entity adc_trigger;
@@ -24,7 +25,9 @@ architecture rtl of adc_trigger is
 
     constant EXT_WIDTH : positive := DATA_WIDTH + 1;
 
-    signal armed_reg : std_logic := '0';
+    signal armed_reg   : std_logic := '0';
+    signal trigger_reg : std_logic := '0';
+    signal trigger     : std_logic := '0';
 
 begin
 
@@ -37,10 +40,10 @@ begin
     begin
         if rst_n_i = '0' then
             armed_reg <= '0';
-            trigger_o <= '0';
+            trigger <= '0';
 
         elsif rising_edge(clk_i) then
-            trigger_o <= '0';
+            trigger <= '0';
 
             if enable_i = '0' then
                 armed_reg <= '0';
@@ -60,7 +63,7 @@ begin
                         end if;
                     elsif sample_ext >= upper_level then
                         armed_reg <= '0';
-                        trigger_o <= '1';
+                        trigger <= '1';
                     end if;
 
                 else
@@ -70,7 +73,7 @@ begin
                         end if;
                     elsif sample_ext <= lower_level then
                         armed_reg <= '0';
-                        trigger_o <= '1';
+                        trigger <= '1';
                     end if;
                 end if;
             end if;
@@ -78,5 +81,29 @@ begin
     end process;
 
     armed_o <= armed_reg;
+   
+   
+    --delayed or latched trigger 
+    process(clk_i)
+    begin
+        if rising_edge(clk_i) then
+            if rst_n_i = '0' then
+                trigger_reg <= '0';
+            
+            
+            elsif enable_i = '0' then
+                trigger_reg <= '0';
+            
+            elsif trigger = '1' then
+                trigger_reg <= '1';
+
+            end if;
+        end if;
+    end process;
+
+    
+    
+    trigger_latched <= trigger_reg;
+    trigger_o       <= trigger;   
 
 end architecture rtl;

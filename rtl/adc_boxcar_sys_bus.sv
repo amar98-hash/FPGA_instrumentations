@@ -18,6 +18,7 @@ module acquisition_sys_bus (
 
     input  logic signed [31:0] data_i,
     input  logic               data_valid_i,
+    input  logic unsigned [31:0] count_i,
 
     input  logic               trigger_i,
     input  logic               armed_i,
@@ -31,8 +32,10 @@ module acquisition_sys_bus (
     localparam logic [19:0] ADDR_WINDOW_COUNT  = 20'h0000C;
     localparam logic [19:0] ADDR_STATUS        = 20'h00010;
     localparam logic [19:0] ADDR_DATA          = 20'h00014;
+    localparam logic [19:0] ADDR_COUNT          = 20'h00018;
 
     logic signed [31:0] data_reg;
+    logic unsigned [31:0] count_reg;
     logic               data_ready;
 
     logic               read_request;
@@ -48,6 +51,7 @@ module acquisition_sys_bus (
             delay_count_o   <= '0;
             window_count_o  <= '0;
             data_reg        <= '0;
+            count_reg       <= '0;
             data_ready      <= 1'b0;
             sys_ack         <= 1'b0;
         end else begin
@@ -55,6 +59,7 @@ module acquisition_sys_bus (
 
             if (data_valid_i) begin
                 data_reg   <= data_i;
+                count_reg  <= count_i;
                 data_ready <= 1'b1;
             end
 
@@ -129,6 +134,10 @@ module acquisition_sys_bus (
 
             ADDR_DATA: begin
                 sys_rdata = data_reg;
+            end
+            
+            ADDR_COUNT: begin
+                sys_rdata = count_reg;
             end
 
             default: begin

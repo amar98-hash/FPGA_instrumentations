@@ -442,8 +442,10 @@ end
 
 //now use the adc_boxcar top.
 logic signed [31:0] acquisition_data;
+logic unsigned [31:0] acquisition_count;
 logic               acquisition_data_valid;
 logic               acquisition_trigger;
+logic               acquisition_trigger_oneshot;
 logic               acquisition_armed;
 logic               acquisition_window;
 logic               acquisition_busy;
@@ -850,8 +852,8 @@ red_pitaya_daisy  #(
 
     .delay_count_i    (trigger_delay),
     .window_count_i   (acquisition_window_length),
-
-    .trigger_o        (acquisition_trigger),
+    .trigger_latched  (acquisition_trigger),
+    .trigger_o        (acquisition_trigger_oneshot),
     .armed_o          (acquisition_armed),
     .window_o         (acquisition_window),
     .busy_o           (acquisition_busy),
@@ -859,7 +861,8 @@ red_pitaya_daisy  #(
     .window_done_o    (acquisition_window_done),
 
     .data_o           (acquisition_data),
-    .data_valid_o     (acquisition_data_valid)
+    .data_valid_o     (acquisition_data_valid),
+    .trigger_count_reg(acquisition_count)
     );
   acquisition_sys_bus i_acquisition_sys_bus (
     .clk_i           (adc_clk),
@@ -880,6 +883,7 @@ red_pitaya_daisy  #(
 
     .data_i          (acquisition_data),
     .data_valid_i    (acquisition_data_valid),
+    .count_i         (acquisition_count),
 
     .trigger_i       (acquisition_trigger),
     .armed_i         (acquisition_armed),
