@@ -77,6 +77,10 @@ static int32_t convert_window_to_clocks_ms(int milliseconds, int clock_hz) {
     return (int32_t)((int64_t)milliseconds * clock_hz / 1000);
 }
 
+static uint32_t convert_microseconds_to_clocks_us(uint32_t microseconds, int clock_hz) {
+    return (uint32_t)((uint64_t)microseconds * (uint64_t)clock_hz / 1000000ULL);
+}
+
 static int g_running = 1;
 
 static void handle_signal(int sig) {
@@ -165,6 +169,10 @@ static void cleanup(const char *out1_reg, const char *control_reg, const char *o
     (void)set_register(control_reg, "0x0");
 }
 
+
+
+
+
 int main(int argc, char **argv) {
     const char *level = getenv("LEVEL");
     const char *delay = getenv("DELAY");
@@ -174,6 +182,9 @@ int main(int argc, char **argv) {
     const char *trigger_mode = getenv("TRIGGER_MODE");
     const char *high_time_str = getenv("HIGH_TIME");
     const char *low_time_str = getenv("LOW_TIME");
+    const char *trigger_count_str = getenv("TRIGGER_COUNT");
+    const char *ramp_period_str = getenv("RAMP_PERIOD");
+    const char *ramp_vmax_str = getenv("RAMP_VMAX");
 
     const char *pwm_cfg = "0x40200000";
     const char *out1_reg = "0x40200004";
@@ -187,8 +198,15 @@ int main(int argc, char **argv) {
     const char *data_reg = "0x40700014";
     const char *count_reg = "0x40700018";
 
+    const char *trigger_count_reg = "0x4070001c";
+    const char *ramp_period_reg = "0x40700020";
+    const char *ramp_vmax_reg = "0x40700024";
+
     double high_time = 0.005;
     double low_time = 0.045;
+    int32_t ramp_period = 1000;
+    double ramp_vmax = 1000.0;
+    int32_t trigger_count = 1000;
     int runtime_seconds = 60;
     int use_out1_trigger = 0;
     FILE *fp;
@@ -206,6 +224,9 @@ int main(int argc, char **argv) {
     if (!high_time_str) high_time_str = "0.005";
     if (!low_time_str) low_time_str = "0.045";
     if (!trigger_mode) trigger_mode = "out1";
+    if (!trigger_count_str) trigger_count_str = "1000";
+    if (!ramp_period_str) ramp_period_str = "1000";
+    if (!ramp_vmax_str) ramp_vmax_str = "1000";
     if (strcmp(trigger_mode, "out1") == 0 || strcmp(trigger_mode, "1") == 0 || strcmp(trigger_mode, "true") == 0) {
         use_out1_trigger = 0;
     }
@@ -213,12 +234,15 @@ int main(int argc, char **argv) {
     if (argc >= 2) level = argv[1];
     if (argc >= 3) delay = argv[2];
     if (argc >= 4) window = argv[3];
-    if (argc >= 5) high_time_str = argv[4];
-    if (argc >= 6) low_time_str = argv[5];
-    if (argc >= 7) runtime_str = argv[6];
+    if (argc >= 5) ramp_period_str = argv[4];
+    if (argc >= 6) ramp_vmax_str = argv[5];
+    if (argc >= 7) trigger_count_str = argv[6];
 
     high_time = strtod(high_time_str, NULL);
     low_time = strtod(low_time_str, NULL);
+    ramp_period = strtol(ramp_period_str, NULL, 0);
+    ramp_vmax = strtol(ramp_vmax_str, NULL, 0);
+    trigger_count = strtol(trigger_count_str, NULL, 0);
     runtime_seconds = (int)strtol(runtime_str, NULL, 0);
 
     signal(SIGINT, handle_signal);
@@ -261,6 +285,39 @@ int main(int argc, char **argv) {
         printf("Using high time:       %s\n", high_time_str);
         printf("Using low time:        %s\n", low_time_str);
         printf("Using trigger mode:   %s\n", use_out1_trigger ? "out1" : "external");
+    }
+
+    {
+        uint32_t ramp_period_us_val = (uint32_t)strtoul(ramp_period_str, NULL, 0);
+        uint32_t ramp_period_clocks = convert_microseconds_to_clocks_us(ramp_period_us_val, 125000000);
+        int32_t ramp_vmax_counts = parse_signed_level(ramp_vmax_str);
+
+        char ramp_period_hex[24];
+        char ramp_vmax_hex[24];
+
+        format_hex32((int32_t)ramp_period_clocks, ramp_period_hex, sizeof(ramp_period_hex));
+        format_hex32(ramp_vmax_counts, ramp_vmax_hex, sizeof(ramp_vmax_hex));
+
+        if (set_register(ramp_period_reg, ramp_period_hex) != 0) return 1;
+        if (set_register(ramp_vmax_reg, ramp_vmax_hex) != 0) return 1;
+
+        printf("Using ramp period:    %s us -> %s (clock cycles)\n", ramp_period_str, ramp_period_hex);
+        printf("Using ramp vmax:      %s mV -> %s (signed 14-bit counts)\n", ramp_vmax_str, ramp_vmax_hex);
+        
+        /* Probe ADC in1 at data_reg to verify mapping */
+        {
+            char adc_text[64];
+            if (run_monitor(data_reg, adc_text, sizeof(adc_text)) == 0) {
+                unsigned long long adc_hex = parse_value(adc_text);
+                int32_t adc_signed = signed_value_from_hex(adc_hex);
+                double adc_mv = (double)adc_signed * 1000.0 / 8192.0;
+                char adc_hex_buf[24];
+                format_hex32(adc_signed, adc_hex_buf, sizeof(adc_hex_buf));
+                printf("ADC probe %s -> %s -> %d counts -> %.3f mV\n", data_reg, adc_hex_buf, adc_signed, adc_mv);
+            } else {
+                fprintf(stderr, "ADC probe failed for %s\n", data_reg);
+            }
+        }
     }
 
     if (set_register(control_reg, "0x1") != 0) return 1;

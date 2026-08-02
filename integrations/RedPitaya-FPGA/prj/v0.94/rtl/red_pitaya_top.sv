@@ -213,6 +213,25 @@ logic        [14-1:0] dac_dat_a, dac_dat_b;
 logic        [14-1:0] dac_a    , dac_b    ;
 logic signed [15-1:0] dac_a_sum, dac_b_sum;
 
+//user added trigger output to dac1.
+logic trigger_long_d1;
+logic trigger_long_d2;
+logic [13:0] dac_a_pulse;
+
+//dac clock sync.
+always_ff @(posedge dac_clk_1x) begin
+    if (dac_rst) begin
+        trigger_long_d1 <= 1'b0;
+        trigger_long_d2 <= 1'b0;
+    end else begin
+        trigger_long_d1 <= acquisition_trigger_long;
+        trigger_long_d2 <= trigger_long_d1;
+    end
+end
+//convert digital bit to max to zero of dac output.
+assign dac_a_pulse = acquisition_ramp_window ? 14'sd8191 : 14'sd0; //trigger_long_d2 ? 14'sd8191 : 14'sd0;
+
+   
 // ASG
 SBG_T [2-1:0]            asg_dat;
 
@@ -443,8 +462,10 @@ end
 //now use the adc_boxcar top.
 logic signed [31:0] acquisition_data;
 logic unsigned [31:0] acquisition_count;
+logic unsigned [31:0] acquisition_trigger_count;
 logic               acquisition_data_valid;
 logic               acquisition_trigger;
+logic               acquisition_trigger_long;
 logic               acquisition_trigger_oneshot;
 logic               acquisition_armed;
 logic               acquisition_window;
@@ -458,6 +479,11 @@ logic               trigger_edge;
 logic               acquisition_enable;
 logic        [31:0] trigger_delay;
 logic        [31:0] acquisition_window_length;
+logic        [31:0] acquisition_ramp_period;
+logic        [13:0] acquisition_ramp_vmax;
+logic        [13:0] acquisition_ramp_data;
+logic               acquisition_ramp_window;
+
 
 
 //always @(posedge adc_clk) begin
@@ -480,8 +506,10 @@ assign dac_b = (^dac_b_sum[15-1:15-2]) ? {dac_b_sum[15-1], {13{~dac_b_sum[15-1]}
 // output registers + signed to unsigned (also to negative slope)
 always @(posedge dac_clk_1x)
 begin // Loopback is for demonstration only. We avoid constraining for timing optimizations.
-  dac_dat_a <= digital_loop[1] ? {adc_dat[0][ADW-1], ~adc_dat[0][ADW-2 -: 13]} : {dac_a[14-1], ~dac_a[14-2:0]};
-  dac_dat_b <= digital_loop[1] ? {adc_dat[1][ADW-1], ~adc_dat[1][ADW-2 -: 13]} : {dac_b[14-1], ~dac_b[14-2:0]};
+  //dac_dat_a <= digital_loop[1] ? {adc_dat[0][ADW-1], ~adc_dat[0][ADW-2 -: 13]} : {dac_a[14-1], ~dac_a[14-2:0]};
+  dac_dat_a <= digital_loop[1] ? {adc_dat[0][ADW-1], ~adc_dat[0][ADW-2 -: 13]} : {dac_a_pulse[13], ~dac_a_pulse[12:0]};
+  //dac_dat_b <= digital_loop[1] ? {adc_dat[1][ADW-1], ~adc_dat[1][ADW-2 -: 13]} : {dac_b[14-1], ~dac_b[14-2:0]};
+  dac_dat_b <= digital_loop[1] ? {adc_dat[1][ADW-1], ~adc_dat[1][ADW-2 -: 13]} : {acquisition_ramp_data[13], ~acquisition_ramp_data[12:0]};
 end
 
 // DDR outputs
@@ -840,6 +868,8 @@ red_pitaya_daisy  #(
     ) i_adc_acquisition_top (
     .clk_i            (adc_clk),
     .rst_n_i          (adc_rstn),
+    .clk_dac_i       (clk_dac_1x_i),
+    .rst_dac_i       (dac_rst),
     .sample_valid_i   (1'b1),
 
     .trigger_sample_i (adc_dat[0]),
@@ -847,6 +877,7 @@ red_pitaya_daisy  #(
 
     .trigger_level_i  (trigger_level),
     .hysteresis_i     (14'd0),
+    .trigger_count_i  (acquisition_trigger_count),
     .edge_sel_i       (1'b0),
     .enable_i         (acquisition_enable),
 
@@ -854,11 +885,16 @@ red_pitaya_daisy  #(
     .window_count_i   (acquisition_window_length),
     .trigger_latched  (acquisition_trigger),
     .trigger_o        (acquisition_trigger_oneshot),
+    .trigger_long_o   (acquisition_trigger_long),
     .armed_o          (acquisition_armed),
     .window_o         (acquisition_window),
     .busy_o           (acquisition_busy),
     .window_start_o   (acquisition_window_start),
     .window_done_o    (acquisition_window_done),
+    .ramp_vmax_i      (acquisition_ramp_vmax),
+    .ramp_period_i    (acquisition_ramp_period),
+    .ramp_data_o      (acquisition_ramp_data),
+    .ramp_window_o    (acquisition_ramp_window),
 
     .data_o           (acquisition_data),
     .data_valid_o     (acquisition_data_valid),
@@ -867,7 +903,6 @@ red_pitaya_daisy  #(
   acquisition_sys_bus i_acquisition_sys_bus (
     .clk_i           (adc_clk),
     .rstn_i          (adc_rstn),
-
     .sys_addr        (sys[7].addr),
     .sys_wdata       (sys[7].wdata),
     .sys_wen         (sys[7].wen),
@@ -884,6 +919,12 @@ red_pitaya_daisy  #(
     .data_i          (acquisition_data),
     .data_valid_i    (acquisition_data_valid),
     .count_i         (acquisition_count),
+    
+    .trigger_count_o (acquisition_trigger_count),
+    .trigger_long_i  (acquisition_trigger_long),
+    
+    .ramp_period_o   (acquisition_ramp_period),
+    .ramp_vmax_o     (acquisition_ramp_vmax),
 
     .trigger_i       (acquisition_trigger),
     .armed_i         (acquisition_armed),
